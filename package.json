@@ -8,5 +8,5 @@
     ["dynamixel/crc.py", "src/crc.py"],
     ["dynamixel/_crc_viper.py", "src/_crc_viper.py"]
   ],
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

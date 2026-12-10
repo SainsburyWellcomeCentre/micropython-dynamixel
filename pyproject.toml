@@ -1,6 +1,6 @@
 [project]
 name = "micropython-dynamixel"
-version = "1.0.0"
+version = "1.1.0"
 description = "MicroPython driver for Dynamixel servo motors"
 readme = "README.md"
 license = { file = "LICENSE" }
