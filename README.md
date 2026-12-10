@@ -19,6 +19,9 @@ PRO series · PRO+ series · Y series
 | ------------------------- | -------------------------------------- |
 | `ping(baudrate, id=254)`  | Scan for a motor; loads control table  |
 | `reset()`                 | Factory-reset the motor                |
+| `motor_id`                | Read / write the motor ID (EEPROM)     |
+| `baudrate`                | Read / write the baud rate in bps      |
+| `baudrate_raw`            | Raw baud-rate register value           |
 | `torque_enabled`          | Enable / disable motor output          |
 | `led`                     | LED on / off                           |
 | `operating_mode`          | Operating mode (position, velocity, …) |
@@ -26,8 +29,8 @@ PRO series · PRO+ series · Y series
 | `goal_position_rel`       | Goal position normalised to 0.0 – 1.0  |
 | `goal_velocity`           | Goal velocity (raw units, signed)      |
 | `goal_pwm`                | Goal PWM (signed)                      |
-| `current_position`        | Present position (signed)              |
-| `current_velocity`        | Present velocity (signed)              |
+| `present_position`        | Present position (signed)              |
+| `present_velocity`        | Present velocity (signed)              |
 | `profile_velocity`        | Profile velocity for trajectory gen.   |
 | `position_limit_low/high` | Position limits                        |
 | `velocity_limit`          | Velocity limit                         |
@@ -81,8 +84,29 @@ dxl.torque_enabled = True
 
 while True:
     dxl.goal_position += 2048
-    print("Current Position:", dxl.current_position)
+    print("Current Position:", dxl.present_position)
     time.sleep(1)
+```
+
+### Changing the ID and baud rate
+
+`example/set_id_baudrate.py` shows how to read and change a motor's ID and baud rate. Both live in the EEPROM area, so torque must be disabled first:
+
+```python
+dxl.torque_enabled = False
+dxl.motor_id = 2            # driver now talks to ID 2
+dxl.baudrate = 1_000_000    # driver re-initialises the UART at 1 Mbps
+```
+
+## Performance
+
+- The Protocol 2.0 CRC-16 and Protocol 1.0 checksum use [viper](https://docs.micropython.org/en/latest/reference/speed_python.html#the-viper-code-emitter) native code when the port supports it (`dynamixel.crc.HAVE_VIPER`), and fall back to pure Python otherwise.
+- Packets are built and received in reusable buffers, so steady-state register reads and writes do not allocate on the heap (fewer GC pauses in control loops).
+
+Run `example/benchmark.py` to measure checksum speed and per-command latency/allocation on your board:
+
+```bash
+mpremote run example/benchmark.py
 ```
 
 ## License

@@ -47,5 +47,5 @@ dxl.torque_enabled = True
 # and print the servo's reported position after each move.
 while True:
     dxl.goal_position += 2048
-    print("Current Position:", dxl.current_position)
+    print("Current Position:", dxl.present_position)
     time.sleep(1)

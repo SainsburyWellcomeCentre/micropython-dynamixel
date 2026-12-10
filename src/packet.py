@@ -9,7 +9,7 @@ Packet layout (Protocol 1.0):
 """
 
 from struct import pack_into, unpack_from
-from .crc import CRC_TABLE_V2
+from .crc import crc16, sum8
 
 # Pre-built header bytes, shared by all TX packets (avoids per-packet allocation)
 _HEADER_V2 = b"\xff\xff\xfd\x00"
@@ -115,15 +115,11 @@ class DynamixelPacket:
         Protocol 1.0 uses the bitwise NOT of the low byte of the sum
         from the ID field to the last parameter byte.
         """
+        buf = self.buffer
         if self.ver == 2:
-            crc = 0x0000
-            crc_table = CRC_TABLE_V2           # local ref for speed
-            buf = memoryview(self.buffer)[:-2]  # avoid copying the slice
-            for byte in buf:
-                crc = crc_table[((crc >> 8) ^ byte) & 0xFF] ^ ((crc << 8) & 0xFFFF)
-            return crc
+            return crc16(buf, len(buf) - 2, 0)
         # v1: sum bytes from ID through last param (skip header, skip checksum)
-        return ~sum(self.buffer[self.LENGTH_BYTE - 2:-1]) & 0xFF
+        return ~sum8(buf, self.LENGTH_BYTE - 2, len(buf) - 1) & 0xFF
 
     # ── Dunder helpers ───────────────────────────────────────────────
 
