@@ -124,6 +124,6 @@ class DynamixelModel:
             The model name as a string, or "UNKNOWN" if not found.
         """
         for name, number in cls.__dict__.items():
-            if isinstance(number, int) and number == model_number:
+            if number == model_number and isinstance(number, int) and not name.startswith("_"):
                 return name
         return "UNKNOWN"

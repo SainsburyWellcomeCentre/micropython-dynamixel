@@ -1,6 +1,6 @@
 # Benchmark: checksum speed and per-command latency / heap allocation.
 #
-#   mpremote run tools/benchmark.py
+#   mpremote run tests/benchmark.py
 #
 # Part 1 needs no motor.  Part 2 runs if a motor answers at BAUDRATE; it
 # only toggles the LED (safe — the motor will not move).

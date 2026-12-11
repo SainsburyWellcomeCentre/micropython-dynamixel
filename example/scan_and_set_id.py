@@ -20,9 +20,7 @@ TX_PIN = 0              # GPIO pin wired to the half-duplex data line (TX)
 RX_PIN = 1              # GPIO pin wired to the half-duplex data line (RX)
 PROTOCOL_VERSION = 2    # 1 for AX / RX / EX / MX(1.0), 2 for X / MX(2.0) / XL-320 / PRO
 
-# Baud rates to try, in order.  57600 (X series) and 1 Mbps (AX / MX) are the
-# usual factory defaults, so they go first.
-SCAN_BAUDRATES = (57600, 1_000_000, 115200, 9600, 2_000_000, 3_000_000, 4_000_000, 4_500_000)
+SCAN_ID = 254           # ID to look for; 254 = broadcast (any ID, one motor on the bus)
 
 NEW_ID = None           # e.g. 2 to change the ID (0-252), None to keep it
 NEW_BAUDRATE = None     # e.g. 1_000_000 to change the baud rate, None to keep it
@@ -31,18 +29,15 @@ NEW_BAUDRATE = None     # e.g. 1_000_000 to change the baud rate, None to keep i
 #   AX / RX / MX(1.0):  9600, 19200, 57600, 115200, 200k, 250k, 400k, 500k, 1M
 # ---------------------------------------------------------------------------
 
-uart = UART(UART_ID, baudrate=SCAN_BAUDRATES[0], tx=TX_PIN, rx=RX_PIN)
+uart = UART(UART_ID, baudrate=57600, tx=TX_PIN, rx=RX_PIN)
 dxl = Dynamixel(uart, protocol_version=PROTOCOL_VERSION)
 
 # ── 1. Scan ──────────────────────────────────────────────────────────
-# ping() re-initialises the UART at each rate, sends a broadcast ping and,
-# on a reply, loads the motor's control table and remembers its ID.
-print("Scanning", len(SCAN_BAUDRATES), "baud rates...")
-found = None
-for baud in SCAN_BAUDRATES:
-    if dxl.ping(baudrate=baud):
-        found = baud
-        break
+# scan() pings SCAN_ID at each rate in dynamixel.SCAN_BAUDRATES (factory
+# defaults first) and, on a reply, loads the motor's control table and
+# remembers its ID.  Pass baudrates=(...) to try other rates.
+print("Scanning...")
+found = dxl.scan(id=SCAN_ID)
 
 if found is None:
     raise SystemExit("No motor found. Check wiring, motor power and PROTOCOL_VERSION.")
@@ -64,9 +59,8 @@ if not (change_id or change_baud):
     print("Nothing to change (set NEW_ID / NEW_BAUDRATE to update the motor).")
     raise SystemExit
 
-# ID and baud rate live in the EEPROM area, which is locked while torque is on.
-dxl.torque_enabled = False
-
+# ID and baud rate live in the EEPROM area, which is locked while torque is
+# on: the driver turns torque off for each write and restores it afterwards.
 if change_id:
     # The driver addresses the motor by its new ID from here on.
     dxl.motor_id = NEW_ID

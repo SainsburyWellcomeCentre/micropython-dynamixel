@@ -20,6 +20,8 @@ MicroPython driver for [Dynamixel](https://www.robotis.com/en/dynamixel.php) ser
 - [API reference](#api-reference)
 - [Performance](#performance)
 - [Troubleshooting](#troubleshooting)
+- [Repository layout](#repository-layout)
+- [Development](#development)
 
 ## Supported models
 
@@ -68,7 +70,7 @@ mpremote run example/scan_and_set_id.py
 ```
 
 ```bash
-Scanning 8 baud rates...
+Scanning...
 Found motor
   model     : XL330_M288 (1200)
   ID        : 1
@@ -89,7 +91,6 @@ dxl = Dynamixel(uart, protocol_version=2)
 if not dxl.ping(baudrate=57600, id=1):
     raise SystemExit("No motor found")
 
-dxl.torque_enabled = False   # operating mode can only change with torque off
 dxl.operating_mode = 3       # 3 = position control (X series)
 dxl.torque_enabled = True
 
@@ -104,30 +105,33 @@ If you already know the model you can skip the ping and pass it to the construct
 
 ```python
 from dynamixel import Dynamixel, DynamixelModel
-dxl = Dynamixel(uart, model=DynamixelModel.XM430_W350_T, id=1, protocol_version=2)
+dxl = Dynamixel(uart, model=DynamixelModel.XM430_W350, id=1, protocol_version=2)
 ```
 
 ## Examples
 
-| File                                                       | What it does                                                                                                                             |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| [`example/scan_and_set_id.py`](example/scan_and_set_id.py) | Finds a motor by scanning baud rates, then optionally changes its ID and baud rate. Only scans unless you set `NEW_ID` / `NEW_BAUDRATE`. |
-| [`example/motor_control.py`](example/motor_control.py)     | Drives a motor in position, velocity and PWM mode, printing feedback. **The motor moves.**                                               |
-| [`tools/benchmark.py`](tools/benchmark.py)                 | Measures checksum speed, and per-command latency and heap use if a motor is connected. Only toggles the LED.                             |
+| File                                                       | What it does                                                                                                                    |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| [`example/scan_and_set_id.py`](example/scan_and_set_id.py) | Finds a motor with `scan()`, then optionally changes its ID and baud rate. Only scans unless you set `NEW_ID` / `NEW_BAUDRATE`. |
+| [`example/motor_control.py`](example/motor_control.py)     | Drives a motor in position, velocity and PWM mode, printing feedback. **The motor moves.**                                      |
+| [`tests/benchmark.py`](tests/benchmark.py)                 | Measures checksum speed, and per-command latency and heap use if a motor is connected. Only toggles the LED.                    |
 
 Run any of them with `mpremote run <file>` after setting the configuration block at the top.
 
 ### Changing the ID and baud rate
 
-Both live in the motor's EEPROM, which is write-protected while torque is on:
-
 ```python
-dxl.torque_enabled = False
 dxl.motor_id = 2            # the driver now addresses ID 2
 dxl.baudrate = 1_000_000    # the driver re-initialises the UART at 1 Mbps
 ```
 
 Connect one motor at a time while doing this, so two motors never share an ID.
+
+### EEPROM registers and torque
+
+ID, baud rate, operating mode and the limits live in the motor's EEPROM, which is write-protected while torque is on. Their setters handle this for you: they turn torque off, write, and turn it back on if it was on (at the new ID or baud rate, if that is what changed). Each such write costs one extra register read, plus two writes when torque was on.
+
+`baudrate_raw` is the exception: it doesn't switch the UART, so it leaves torque off. Use `baudrate` instead.
 
 ## API reference
 
@@ -146,16 +150,31 @@ Dynamixel(connector, model=DynamixelModel.UNKNOWN, id=1, protocol_version=2)
 
 ### Methods
 
-| Method                   | Description                                                                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ping(baudrate, id=254)` | Sets the UART to `baudrate`, pings `id` (broadcast by default) and, on a reply, loads the control table and stores the motor's ID. Returns `True` / `False`. |
-| `reset()`                | Factory-reset the motor. ID and baud rate go back to defaults.                                                                                               |
+| Method                                                  | Description                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ping(baudrate, id=254)`                                | Sets the UART to `baudrate`, pings `id` (broadcast by default) and, on a reply, loads the control table and stores the motor's ID. Returns `True` / `False`.                                                                                                                                  |
+| `scan(id=254, baudrates=SCAN_BAUDRATES, baudrate=None)` | Pings `id` at each rate in `baudrates` until a motor answers. Returns the rate it was found at, or `None`. With `baudrate` set, a motor found at another rate is moved to `baudrate`, and the UART is left at `baudrate`; raises `RuntimeError` if the motor doesn't answer after the change. |
+| `reset()`                                               | Factory-reset the motor. ID and baud rate go back to defaults.                                                                                                                                                                                                                                |
+
+`SCAN_BAUDRATES` (importable from `dynamixel`) is 57600, 1M, 9600, 115200, 2M, 3M, 4M and 4.5M bps, factory defaults first.
+
+### Finding a motor whose baud rate you don't know
+
+```python
+dxl = Dynamixel(uart)
+bps = dxl.scan(id=1)                     # find ID 1 at any rate
+bps = dxl.scan(id=1, baudrate=1_000_000) # ...and make sure it runs at 1 Mbps
+```
+
+Give the ID when several motors share the bus: with the broadcast ID they would all answer at once and the replies collide.
 
 ### Properties
 
 Values are raw register units unless noted; see the motor's e-Manual for scaling. `_rel` variants map a value to 0.0–1.0 within its limits.
 
-**Setup** (EEPROM: torque must be off to write)
+#### Setup
+
+These live in EEPROM: writing one turns torque off and back on (see [above](#eeprom-registers-and-torque)).
 
 | Property                                    | Access       | Description                                            |
 | ------------------------------------------- | ------------ | ------------------------------------------------------ |
@@ -170,7 +189,7 @@ Values are raw register units unless noted; see the motor's e-Manual for scaling
 | `current_limit`                             | read / write | Current limit                                          |
 | `min_voltage_limit`, `max_voltage_limit`    | read / write | Input voltage limits                                   |
 
-**Control**
+#### Control
 
 | Property                                           | Access       | Description                                   |
 | -------------------------------------------------- | ------------ | --------------------------------------------- |
@@ -183,7 +202,9 @@ Values are raw register units unless noted; see the motor's e-Manual for scaling
 | `goal_pwm`, `goal_pwm_rel`                         | read / write | Target PWM (signed)                           |
 | `profile_velocity`                                 | read / write | Speed limit for position moves                |
 
-**Feedback** (read-only)
+#### Feedback
+
+Read-only.
 
 | Property                                   | Description                                                               |
 | ------------------------------------------ | ------------------------------------------------------------------------- |
@@ -208,21 +229,23 @@ Other families use different values (XL-320: `1` wheel, `2` joint); check the mo
 
 ### Errors
 
-- Reads raise `dynamixel.dynamixel.TimeoutError` after 3 failed attempts.
-- Writes wait for the motor's acknowledgement and print an error if it is missing or reports a problem.
+- Reads raise `dynamixel.TimeoutError` after 3 failed attempts.
+- Using a register the model doesn't have (e.g. `present_current` on an XL430) raises `ValueError`.
+- Writes wait for the motor's status packet and print `Dynamixel write error: ...` if it is missing or reports a problem, so a control loop keeps running.
 
 ## Performance
 
 - The Protocol 2.0 CRC-16 and Protocol 1.0 checksum run as [viper](https://docs.micropython.org/en/latest/reference/speed_python.html#the-viper-code-emitter) native code when the port supports it (`dynamixel.crc.HAVE_VIPER`), and fall back to pure Python otherwise.
 - Packets are built and received in reusable buffers, so register writes don't allocate on the heap and reads allocate very little. That means fewer GC pauses in control loops.
 
-Measured with `tools/benchmark.py` on a Seeed XIAO RP2350 (MicroPython 1.29) and an XL330-M288 at 1 Mbps:
+Measured with `tests/benchmark.py` on a Seeed XIAO RP2350 (MicroPython 1.29) and an XL330-M288 at 1 Mbps:
 
 | Test                           | Result                                     |
 | ------------------------------ | ------------------------------------------ |
 | CRC-16, viper (16-byte packet) | 15.8 µs (pure Python: 133 µs, 8.4× slower) |
-| Read `present_position`        | 1.29 ms per call, 48 bytes allocated       |
-| Write `led`                    | 1.22 ms per call, 0 bytes allocated        |
+| Read `present_position`        | 1.31 ms per call, 16 bytes allocated       |
+| Write `led`                    | 1.18 ms per call, 0 bytes allocated        |
+| RAM after import + `ping()`    | 25.6 KB                                    |
 
 Most of a transaction is time on the wire and the motor's own reply delay (the _Return Delay Time_ register). Lowering that register, e.g. with DYNAMIXEL Wizard, shortens every command.
 
@@ -230,8 +253,35 @@ Most of a transaction is time on the wire and the motor's own reply delay (the _
 
 - **No motor found**: check that the motor has its own power, the grounds are connected and `PROTOCOL_VERSION` matches the motor. X-series motors ship at 57600 bps and ID 1.
 - **Found at scan but not afterwards**: another motor may share the same ID. Connect one at a time and give each a unique ID.
-- **Writes to ID, baud rate, mode or limits are ignored**: these are EEPROM registers; set `torque_enabled = False` first.
-- **`Dynamixel read error` / `TimeoutError`**: check the half-duplex interface and baud rate; long cables may need a lower rate.
+- **`TimeoutError` / `Dynamixel write error`**: check the half-duplex interface and baud rate; long cables may need a lower rate.
+
+## Repository layout
+
+```bash
+src/                    the library, installed on the board as /lib/dynamixel/
+  __init__.py           package entry: Dynamixel, DynamixelModel (+ lazy extras)
+  dynamixel.py          Dynamixel driver: registers as properties, ping / scan
+  protocol.py           PacketIO: packet framing, checksums, UART send / receive
+  table.py              control tables: (address, length) of each register per family
+  model.py              DynamixelModel: model numbers and names
+  baudrate.py           baud-rate register encodings, SCAN_BAUDRATES
+  crc.py, _crc_viper.py checksums, with a viper (native) fast path
+example/                runnable examples
+tests/                  CPython tests against emulated motors, and
+  benchmark.py          an on-board speed and memory benchmark
+```
+
+To add a model: give it a number in `model.py`, then add it to a family in `_FAMILIES` at the end of `table.py` (or add a new table there). If one of its registers means the same as a common one under a different name, list it under the common name too, as the XL-320 table does.
+
+## Development
+
+The tests run on desktop Python, with emulated motors that speak Protocol 1.0 / 2.0 byte for byte:
+
+```bash
+python -m unittest discover -s tests
+```
+
+Then check on hardware with the examples and `tests/benchmark.py`.
 
 ## License
 

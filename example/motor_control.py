@@ -26,7 +26,7 @@ VELOCITY = 100          # velocity-mode speed (raw units; 0.229 rpm each on X se
 PWM_RATIO = 0.3         # PWM-mode output as a fraction of pwm_limit
 # ---------------------------------------------------------------------------
 
-# Operating modes (X series / MX 2.0).  Torque must be off to change mode.
+# Operating modes (X series / MX 2.0).
 CURRENT_MODE = 0
 VELOCITY_MODE = 1
 POSITION_MODE = 3
@@ -46,8 +46,11 @@ print("Connected:", DynamixelModel.get_name(dxl.model), "ID", dxl.id)
 
 
 def set_mode(mode):
-    """Switch operating mode (torque has to be off while changing it)."""
-    dxl.torque_enabled = False
+    """Switch operating mode and energise the motor.
+
+    Operating mode is an EEPROM register: the driver turns torque off for
+    the write and restores its previous state, so we switch it on after.
+    """
     dxl.operating_mode = mode
     dxl.torque_enabled = True
 

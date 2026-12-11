@@ -2,11 +2,12 @@
   "urls": [
     ["dynamixel/__init__.py", "src/__init__.py"],
     ["dynamixel/dynamixel.py", "src/dynamixel.py"],
-    ["dynamixel/packet.py", "src/packet.py"],
+    ["dynamixel/protocol.py", "src/protocol.py"],
+    ["dynamixel/baudrate.py", "src/baudrate.py"],
     ["dynamixel/table.py", "src/table.py"],
     ["dynamixel/model.py", "src/model.py"],
     ["dynamixel/crc.py", "src/crc.py"],
     ["dynamixel/_crc_viper.py", "src/_crc_viper.py"]
   ],
-  "version": "1.1.0"
+  "version": "1.2.0"
 }
