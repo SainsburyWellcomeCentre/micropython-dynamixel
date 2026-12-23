@@ -283,6 +283,25 @@ python -m unittest discover -s tests
 
 Then check on hardware with the examples and `tests/benchmark.py`.
 
+### Releasing
+
+1. Set the new version in both `package.json` and `pyproject.toml`, and commit.
+2. Push a pre-release tag to try the release out:
+
+```bash
+git tag v1.3.0-rc1
+git push origin main v1.3.0-rc1
+```
+
+3. If the workflow passes, tag the same commit with the final version. If it fails, fix the problem and go back to step 2 with `-rc2`.
+
+```bash
+git tag v1.3.0 v1.3.0-rc1
+git push origin v1.3.0
+```
+
+The [release workflow](.github/workflows/release.yml) checks that the versions match the tag and that `package.json` lists every file in `src/`, runs the tests, then publishes a GitHub release with generated notes. Tags with a suffix, such as `v1.3.0-rc1`, are published as pre-releases; the version files can already hold the final version (`1.3.0`).
+
 ## License
 
 **Sainsbury Wellcome Centre code, firmware, and software is released under the [BSD 3-Clause License](https://opensource.org/license/bsd-3-clause).**
