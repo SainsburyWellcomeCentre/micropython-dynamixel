@@ -2,6 +2,7 @@
 build
 .micropico
 test.py
+typings
 
 # Python cache files
 __pycache__/

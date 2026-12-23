@@ -1,40 +1,31 @@
 """Test helpers: load the library on CPython and emulate motors on a bus.
 
-The library lives in ``src/`` but is installed on boards as the package
-``dynamixel``, so it is imported here under that name.  MicroPython-only
-``time`` functions are filled in, and sleeps are skipped to keep tests fast.
+The library is installed on boards as the package ``dynamixel``; here it is
+imported straight from ``src/``.  MicroPython-only ``time`` functions are
+filled in, and sleeps are skipped to keep tests fast.
 """
 
-import importlib.util
-import os
 import struct
 import sys
 import time
+from pathlib import Path
+from timeit import default_timer  # time.perf_counter
 
-SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+# Make src/ importable whichever directory the tests are started from.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import src as dynamixel
+from src import baudrate as baud
+from src.table import ControlTableItem as C
+from src.table import get_control_table
 
 # MicroPython time API on CPython
 if not hasattr(time, "ticks_us"):
-    time.ticks_us = lambda: int(time.perf_counter() * 1_000_000)
-    time.ticks_ms = lambda: int(time.perf_counter() * 1000)
+    time.ticks_us = lambda: int(default_timer() * 1_000_000)
+    time.ticks_ms = lambda: int(default_timer() * 1000)
     time.ticks_diff = lambda a, b: a - b
     time.sleep_ms = lambda ms: None
 time.sleep = lambda s: None
-
-
-def load_package():
-    if "dynamixel" not in sys.modules:
-        spec = importlib.util.spec_from_file_location(
-            "dynamixel", os.path.join(SRC, "__init__.py"), submodule_search_locations=[SRC])
-        module = importlib.util.module_from_spec(spec)
-        sys.modules["dynamixel"] = module
-        spec.loader.exec_module(module)
-    return sys.modules["dynamixel"]
-
-
-dynamixel = load_package()
-from dynamixel import baudrate as baud  # noqa: E402
-from dynamixel.table import ControlTableItem as C, get_control_table  # noqa: E402
 
 
 # ── Reference checksums (independent of the library's lookup table) ──

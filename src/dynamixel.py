@@ -9,10 +9,12 @@ an address.  Packet framing and UART I/O live in protocol.py.
 import time
 
 from . import baudrate as _baud
-from .baudrate import SCAN_BAUDRATES  # noqa: F401  (re-exported)
+from .baudrate import SCAN_BAUDRATES
 from .model import DynamixelModel
-from .protocol import BROADCAST_ID, PacketIO, TimeoutError  # noqa: F401  (TimeoutError re-exported)
-from .table import PROTOCOL_1_TABLES, ControlTableItem as _C, find_family
+from .protocol import BROADCAST_ID, PacketIO
+from .protocol import TimeoutError as TimeoutError  # re-exported
+from .table import PROTOCOL_1_TABLES, find_family
+from .table import ControlTableItem as _C
 
 # Extended-position mode range (X series), used by goal_extend_position_rel.
 _EXTENDED_RANGE = 1_048_575

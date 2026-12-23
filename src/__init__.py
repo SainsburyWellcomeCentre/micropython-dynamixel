@@ -12,8 +12,8 @@ Modules:
     crc        checksums (viper native code when available)
 """
 
-from .dynamixel import Dynamixel
-from .model import DynamixelModel
+from .dynamixel import Dynamixel as Dynamixel
+from .model import DynamixelModel as DynamixelModel
 
 # Lazy-loaded symbols — mapped to their submodule name.
 _attrs = {
@@ -32,6 +32,6 @@ def __getattr__(attr):
         # MicroPython's __import__ takes positional arguments only:
         # (name, globals, locals, fromlist); a non-empty fromlist returns
         # the submodule itself.
-        module = __import__("dynamixel." + module_name, None, None, (attr,))
+        module = __import__(__name__ + "." + module_name, None, None, (attr,))
         return getattr(module, attr)
     raise AttributeError(f"module 'dynamixel' has no attribute '{attr}'")

@@ -51,8 +51,10 @@ print("  baud rate :", found, "bps")
 dxl.led = True
 
 # ── 2. Change ID / baud rate (optional) ──────────────────────────────
-change_id = NEW_ID is not None and NEW_ID != dxl.id
-change_baud = NEW_BAUDRATE is not None and NEW_BAUDRATE != found
+target_id = dxl.id if NEW_ID is None else NEW_ID
+target_baud = found if NEW_BAUDRATE is None else NEW_BAUDRATE
+change_id = target_id != dxl.id
+change_baud = target_baud != found
 
 if not (change_id or change_baud):
     dxl.led = False
@@ -63,18 +65,16 @@ if not (change_id or change_baud):
 # on: the driver turns torque off for each write and restores it afterwards.
 if change_id:
     # The driver addresses the motor by its new ID from here on.
-    dxl.motor_id = NEW_ID
-    print("ID changed to", NEW_ID)
+    dxl.motor_id = target_id
+    print("ID changed to", target_id)
 
 if change_baud:
     # The motor acknowledges at the old rate, then the driver re-initialises
     # the UART at the new rate.
-    dxl.baudrate = NEW_BAUDRATE
-    print("Baud rate changed to", NEW_BAUDRATE, "bps")
+    dxl.baudrate = target_baud
+    print("Baud rate changed to", target_baud, "bps")
 
 # ── 3. Verify ────────────────────────────────────────────────────────
-target_id = dxl.id
-target_baud = NEW_BAUDRATE if change_baud else found
 if dxl.ping(baudrate=target_baud, id=target_id):
     dxl.led = False
     print("OK: motor answers as ID %d at %d bps." % (dxl.id, target_baud))

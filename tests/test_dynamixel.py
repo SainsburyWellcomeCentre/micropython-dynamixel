@@ -5,19 +5,17 @@
 
 import contextlib
 import io
-import os
 import random
-import sys
 import unittest
+from typing import Any
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# support must come first: it makes src/ importable
+from support import C, FakeBus, FakeMotor, baud, crc16_reference, dynamixel
 
-from support import C, FakeBus, FakeMotor, baud, crc16_reference, dynamixel  # noqa: E402
-
-from dynamixel import Dynamixel, DynamixelModel as M  # noqa: E402
-from dynamixel import crc  # noqa: E402
-from dynamixel.protocol import TimeoutError as DxlTimeout  # noqa: E402
-from dynamixel.table import get_control_table  # noqa: E402
+from src import Dynamixel, crc
+from src import DynamixelModel as M
+from src.protocol import TimeoutError as DxlTimeout
+from src.table import get_control_table
 
 
 def xl330(id=1, bps=57600):
@@ -34,9 +32,9 @@ def connect(*motors, bps=57600, protocol=2, id=254):
 
 class TestChecksums(unittest.TestCase):
     def test_crc16_matches_reference(self):
-        rng = random.Random(1)
+        random.seed(1)
         for n in (0, 1, 7, 16, 64):
-            data = bytes(rng.randrange(256) for _ in range(n))
+            data = bytes(random.randrange(256) for _ in range(n))
             self.assertEqual(crc.crc16(data, n, 0), crc16_reference(data))
             self.assertEqual(crc.crc16_py(data, n, 0), crc16_reference(data))
 
@@ -63,8 +61,7 @@ class TestControlTables(unittest.TestCase):
                 self.assertLess(addr + length, 1024, (model, item))
 
     def test_unknown_model(self):
-        with self.assertRaises(ValueError):
-            get_control_table(9999)
+        self.assertRaises(ValueError, get_control_table, 9999)
 
     def test_variant_registers_present(self):
         for model in (M.MX64_2, M.MX106_2, M.XW540_T140, M.XL330_M288):
@@ -91,12 +88,10 @@ class TestBaudrate(unittest.TestCase):
         self.assertEqual(baud.encode(None, 57600), 34)
         self.assertEqual(baud.decode(None, 1), 1_000_000)
         self.assertEqual(baud.decode(None, 99), 20_000)  # formula
-        with self.assertRaises(ValueError):
-            baud.encode(None, 3_500_000)
+        self.assertRaises(ValueError, baud.encode, None, 3_500_000)
 
     def test_unsupported(self):
-        with self.assertRaises(ValueError):
-            baud.encode(baud.XL320, 2_000_000)
+        self.assertRaises(ValueError, baud.encode, baud.XL320, 2_000_000)
 
     def test_scan_order(self):
         self.assertEqual(baud.SCAN_BAUDRATES[:2], (57600, 1_000_000))
@@ -126,8 +121,7 @@ class TestProtocol2(unittest.TestCase):
         motor = xl330()
         bus, dxl = connect(motor)
         bus.motors.clear()
-        with self.assertRaises(DxlTimeout):
-            dxl.present_position
+        self.assertRaises(DxlTimeout, getattr, dxl, "present_position")
 
     def test_write_error_is_printed_not_raised(self):
         motor = xl330()
@@ -152,8 +146,7 @@ class TestProtocol2(unittest.TestCase):
 
     def test_missing_register(self):
         _, dxl = connect(FakeMotor(M.XL430_W250))
-        with self.assertRaises(ValueError):
-            dxl.present_current  # XL430 has no current sensing
+        self.assertRaises(ValueError, getattr, dxl, "present_current")  # XL430 has no current sensing
 
 
 class TestEepromTorque(unittest.TestCase):
@@ -217,8 +210,7 @@ class TestEepromTorque(unittest.TestCase):
 
     def test_invalid_id(self):
         _, dxl = connect(xl330())
-        with self.assertRaises(ValueError):
-            dxl.motor_id = 253
+        self.assertRaises(ValueError, setattr, dxl, "motor_id", 253)
 
 
 class TestScan(unittest.TestCase):
@@ -334,6 +326,7 @@ class TestEveryProperty(unittest.TestCase):
         return motor, 1 if p1 else 2
 
     def test_all_models(self):
+        sub_test: Any = self.subTest  # its type is lost with the MicroPython stubs
         models = sorted(v for k, v in M.__dict__.items()
                         if isinstance(v, int) and not k.startswith("_") and k != "UNKNOWN")
         for model in models:
@@ -342,7 +335,7 @@ class TestEveryProperty(unittest.TestCase):
             dxl = Dynamixel(bus, protocol_version=protocol)
             self.assertTrue(dxl.ping(57600, 1), M.get_name(model))
             for name in self.properties():
-                with self.subTest(model=M.get_name(model), prop=name):
+                with sub_test(model=M.get_name(model), prop=name):
                     try:
                         value = getattr(dxl, name)
                     except ValueError:
